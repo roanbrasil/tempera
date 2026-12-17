@@ -248,3 +248,5 @@ Unless you state otherwise, any contribution you submit is dual licensed the sam
 additional terms. See [ADR 0009](docs/adr/0009-license.md).
 
 [Operational changes, verification and limitations](RELIABILITY.md)
+
+[AI priorities and evaluation criteria](AI-STRATEGY.md)
