@@ -105,9 +105,16 @@ class GbmAlgorithm(TabularAlgorithm):
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
                 os.fsync(stream.fileno())
             state = Path(tmp) / CHECKPOINT_STATE
-            state.write_text(json.dumps({
-                "algorithm": self.name, "iteration": iteration, "slot": slot, "sha256": digest,
-            }))
+            state.write_text(
+                json.dumps(
+                    {
+                        "algorithm": self.name,
+                        "iteration": iteration,
+                        "slot": slot,
+                        "sha256": digest,
+                    }
+                )
+            )
             with state.open("rb") as stream:
                 os.fsync(stream.fileno())
             model.replace(target)

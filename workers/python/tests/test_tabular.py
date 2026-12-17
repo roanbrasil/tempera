@@ -397,6 +397,7 @@ def test_interrupted_checkpoint_preserves_previous_generation(tmp_path: Path, mo
         algo._write_checkpoint(tmp_path, 4)
     algo.resume_from(tmp_path)
     assert algo._resume_iteration == 3
+    assert algo._resume_model is not None
     assert algo._resume_model.read_bytes() == b"first"
     algo._resume_model.write_bytes(b"corrupt")
     with pytest.raises(ManifestError, match="checksum"):
