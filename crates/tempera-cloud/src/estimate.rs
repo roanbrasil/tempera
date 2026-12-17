@@ -192,8 +192,17 @@ pub fn estimate(w: &Workload, m: &MachineOption) -> Estimate {
     };
     let compute = w.core_seconds / amdahl(m.cpu_cores, w.parallel_fraction) / gpu;
     let eta_s = m.boot_s + w.overhead_s + compute;
+    let cost_usd = m.usd_per_hour * eta_s / 3600.0;
+    if !m.usd_per_hour.is_finite()
+        || m.usd_per_hour < 0.0
+        || !cost_usd.is_finite()
+        || !eta_s.is_finite()
+        || eta_s < 0.0
+    {
+        reason = Some("invalid price or duration".into());
+    }
     Estimate {
-        cost_usd: m.usd_per_hour * eta_s / 3600.0,
+        cost_usd,
         eta_s,
         fits: reason.is_none(),
         reason,
@@ -447,6 +456,16 @@ mod tests {
         // Impossible deadline → fastest, with a note.
         let r = recommend(&w, &ms, Objective::CheapestUnder(1.0));
         assert!(r.rationale.contains("No machine finishes"), "{}", r.rationale);
+    }
+
+    #[test]
+    fn invalid_prices_never_win() {
+        let w = tabular_workload(100, 2, &["lightgbm"], 0);
+        let mut ms = cloud();
+        for price in [-1.0, f64::NAN, f64::INFINITY] {
+            ms[0].usd_per_hour = price;
+            assert!(recommend(&w, &ms[..1], Objective::Cheapest).best().is_none());
+        }
     }
 
     #[test]
