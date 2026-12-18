@@ -174,6 +174,33 @@ def base_model_fingerprint(name_or_path: str) -> dict[str, str]:
     return fp
 
 
+def checkpoint_contract(m: FinetuneManifest) -> str:
+    """Hash training inputs in bounded memory. Never open the held-out test split."""
+    def digest(path: Path) -> str:
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    inputs = {
+        "schema": "lora-chat-v1",
+        "evaluation": "assistant-token-loss-v1",
+        "train": digest(m.train),
+        "valid": digest(m.valid) if m.valid else None,
+        "base": base_model_fingerprint(m.base_model),
+        "params": m.params,
+        "seed": m.seed,
+    }
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def check_resume(m: FinetuneManifest) -> str:
+    contract = checkpoint_contract(m)
+    if m.resume_from:
+        marker = m.resume_from / "training.sha256"
+        if marker.exists() and marker.read_text().strip() != contract:
+            raise ManifestError("checkpoint inputs changed; start a fresh run")
+    return contract
+
+
 def load_model(m: FinetuneManifest, ctx: RunContext) -> tuple[Any, Any, str, str]:
     import torch
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
@@ -347,6 +374,7 @@ def _tokenized(
 def run(m: FinetuneManifest, events: EventSink) -> int:
     import torch
 
+    contract = check_resume(m)
     p = m.params
     random.seed(m.seed)
     torch.manual_seed(m.seed)
@@ -447,7 +475,11 @@ def run(m: FinetuneManifest, events: EventSink) -> int:
                 events.metric("valid/perplexity", _ppl(vl), step=step)
             if ctx.checkpoint_due():
                 ck = m.work_dir / "checkpoint"
+                ck.mkdir(parents=True, exist_ok=True)
+                marker = ck / "training.sha256"
+                marker.write_text("incomplete")
                 model.save_pretrained(str(ck))
+                marker.write_text(contract)
                 ctx.saved_checkpoint(ck, step)
             if ctx.should_stop():
                 stopped = True

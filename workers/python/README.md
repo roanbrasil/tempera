@@ -29,3 +29,5 @@ Manifests, the model-ready Parquet layout, predictions and exit codes are specif
 `TEMPERA_NUM_THREADS` caps the threads used by native libraries (default: every CPU).
 
 Extras: `tabular`, `vision`, `nlp`, `llm`, `quality`. The agent installs only what a job needs.
+
+LoRA checkpoints written by the worker include a training.sha256 marker. Resume compares training and validation bytes, seed, parameters, contract versions and the base model fingerprint before loading the model. The held-out test set stays outside this check. A changed or incomplete marker rejects resume. Unmarked legacy adapters remain loadable without this validation. The base fingerprint covers local JSON configuration or a cached remote revision when available, not model weight bytes. Treat this as drift detection and only use trusted checkpoints.
