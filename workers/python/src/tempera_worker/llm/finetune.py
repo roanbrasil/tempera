@@ -176,6 +176,7 @@ def base_model_fingerprint(name_or_path: str) -> dict[str, str]:
 
 def checkpoint_contract(m: FinetuneManifest) -> str:
     """Hash training inputs in bounded memory. Never open the held-out test split."""
+
     def digest(path: Path) -> str:
         with path.open("rb") as stream:
             return hashlib.file_digest(stream, "sha256").hexdigest()
