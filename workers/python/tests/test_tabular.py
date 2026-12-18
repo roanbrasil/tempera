@@ -378,3 +378,27 @@ def test_stop_signal_checkpoints_and_resume(tmp_path: Path, algorithm: str) -> N
     done, events = run_manifest("fit", resumed, tmp_path / "run2.json")
     assert done.returncode == 0, done.stderr
     assert [e["step"] for e in events if e["t"] == "progress"] == [step + 1, step + 2, step + 3]
+
+
+def test_interrupted_checkpoint_preserves_previous_generation(tmp_path: Path, monkeypatch) -> None:
+    from tempera_worker.manifest import ManifestError
+    from tempera_worker.tabular.gbm import LightGbmAlgorithm
+
+    algo = LightGbmAlgorithm.__new__(LightGbmAlgorithm)
+    monkeypatch.setattr(algo, "_save_booster", lambda path: path.write_bytes(b"first"))
+    algo._write_checkpoint(tmp_path, 3)
+
+    def interrupt(path):
+        path.write_bytes(b"partial")
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(algo, "_save_booster", interrupt)
+    with pytest.raises(OSError):
+        algo._write_checkpoint(tmp_path, 4)
+    algo.resume_from(tmp_path)
+    assert algo._resume_iteration == 3
+    assert algo._resume_model is not None
+    assert algo._resume_model.read_bytes() == b"first"
+    algo._resume_model.write_bytes(b"corrupt")
+    with pytest.raises(ManifestError, match="checksum"):
+        algo.resume_from(tmp_path)

@@ -246,3 +246,7 @@ tempera/
 Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
 Unless you state otherwise, any contribution you submit is dual licensed the same way, without
 additional terms. See [ADR 0009](docs/adr/0009-license.md).
+
+[Operational changes, verification and limitations](RELIABILITY.md)
+
+[AI priorities and evaluation criteria](AI-STRATEGY.md)

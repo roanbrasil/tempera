@@ -20,7 +20,11 @@ env:
 jobs:
   rust:
     name: Rust (fmt, clippy, test)
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
@@ -43,7 +47,11 @@ jobs:
 
   python:
     name: Python worker (ruff, pyright, pytest)
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: workers/python
@@ -61,7 +69,11 @@ jobs:
 
   python-tabular:
     name: Python worker extras (tabular tests)
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: workers/python
@@ -77,7 +89,11 @@ jobs:
 
   python-llm:
     name: Python worker LLM fine-tuning (CPU)
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: workers/python
@@ -95,7 +111,11 @@ jobs:
 
   ui:
     name: Web UI (check, lint, test, build)
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: ui

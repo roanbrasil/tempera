@@ -13,7 +13,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -90,8 +93,32 @@ class GbmAlgorithm(TabularAlgorithm):
 
     def _write_checkpoint(self, path: Path, iteration: int) -> None:
         path.mkdir(parents=True, exist_ok=True)
-        self._save_booster(path / self.native_file)
-        (path / CHECKPOINT_STATE).write_text(json.dumps({"algorithm": self.name, "iteration": iteration}))
+        # Publish the manifest last. A killed writer leaves the active slot intact.
+        manifest = path / CHECKPOINT_STATE
+        previous = json.loads(manifest.read_text()) if manifest.exists() else {}
+        slot = 1 if previous.get("slot") == 0 else 0
+        target = path / f"{slot}-{self.native_file}"
+        with tempfile.TemporaryDirectory(dir=path) as tmp:
+            model = Path(tmp) / self.native_file
+            self._save_booster(model)
+            with model.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                os.fsync(stream.fileno())
+            state = Path(tmp) / CHECKPOINT_STATE
+            state.write_text(
+                json.dumps(
+                    {
+                        "algorithm": self.name,
+                        "iteration": iteration,
+                        "slot": slot,
+                        "sha256": digest,
+                    }
+                )
+            )
+            with state.open("rb") as stream:
+                os.fsync(stream.fileno())
+            model.replace(target)
+            state.replace(manifest)
 
     def _maybe_checkpoint(self, iteration: int) -> bool:
         """Checkpoint when due; return True when training must stop."""
@@ -113,8 +140,24 @@ class GbmAlgorithm(TabularAlgorithm):
         state = json.loads(state_file.read_text())
         if state.get("algorithm") != self.name:
             raise ManifestError(f"{path} is a `{state.get('algorithm')}` checkpoint, not `{self.name}`")
-        self._resume_model = path / self.native_file
-        self._resume_iteration = int(state["iteration"])
+        step = state.get("iteration")
+        if type(step) is not int or step < 0:
+            raise ManifestError("invalid checkpoint iteration")
+        model = path / self.native_file  # Legacy checkpoints before dual-slot publication.
+        if "slot" in state:
+            slot = state["slot"]
+            if type(slot) is not int or slot not in (0, 1):
+                raise ManifestError("invalid checkpoint slot")
+            model = path / f"{slot}-{self.native_file}"
+            if not model.is_file():
+                raise ManifestError("missing checkpoint model")
+            with model.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != state.get("sha256"):
+                    raise ManifestError("checkpoint checksum mismatch")
+        if not model.is_file():
+            raise ManifestError("missing checkpoint model")
+        self._resume_model = model
+        self._resume_iteration = step
 
     def _save_booster(self, path: Path) -> None:
         raise NotImplementedError
