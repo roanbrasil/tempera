@@ -424,3 +424,22 @@ def test_onnx_validation_precedes_publication(tmp_path: Path, monkeypatch: pytes
         assert model.onnx_meta["parity_ok"] is False
         assert exported.read_bytes() == b"validated"
         assert list(tmp_path.iterdir()) == [exported]
+
+
+def test_onnx_drift_only_on_validation_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tempera_worker.tabular.sklearn_models import LinearRegressionAlgorithm
+
+    model = LinearRegressionAlgorithm()
+    model._parity_sample = pa.table({"x": [1e6]})
+    model._validation_sample = pa.table({"x": [1.0]})
+    monkeypatch.setattr(model, "_to_onnx", lambda: b"candidate")
+    monkeypatch.setattr(model, "_raw_predict", lambda data: data["x"].to_numpy())
+    monkeypatch.setattr(
+        model, "score_onnx", lambda path, data: np.array([1e6 if data["x"][0].as_py() == 1e6 else 1.1])
+    )
+    with pytest.raises(ValueError, match="validation_parity"):
+        model.export(tmp_path, "onnx")
+    assert "onnx" not in model.files
+    assert model.onnx_meta["parity_max_abs_diff"] == 0
+    assert model.onnx_meta["validation_parity_rows"] == 1
+    assert not list(tmp_path.iterdir())

@@ -69,6 +69,7 @@ class TabularAlgorithm(ABC):
         self.onnx_meta: dict[str, Any] = {}
         self._ctx: RunContext | None = None
         self._parity_sample: pa.Table | None = None
+        self._validation_sample: pa.Table | None = None
 
     # ---- hooks -----------------------------------------------------------------------------------------
 
@@ -117,15 +118,20 @@ class TabularAlgorithm(ABC):
         return np.asarray(values, dtype=np.float64).ravel()
 
     def _check_onnx_parity(self, onnx_path: Path) -> None:
-        """Reject ONNX exports that diverge from native outputs on sampled training rows.
+        """Reject ONNX exports that diverge from native outputs on training or validation rows.
 
         ONNX runtimes evaluate tree splits in float32, so rows within float32 rounding of a threshold can
         land in a different leaf than in the native float64 model.
         """
         if self._parity_sample is None or self._parity_sample.num_rows == 0:
             raise ValueError("ONNX parity requires a nonempty validation sample")
-        native = self._raw_predict(self._parity_sample)
-        converted = self.score_onnx(onnx_path, self._parity_sample)
+        self._check_sample(onnx_path, self._parity_sample, "parity")
+        if self._validation_sample is not None and self._validation_sample.num_rows:
+            self._check_sample(onnx_path, self._validation_sample, "validation_parity")
+
+    def _check_sample(self, onnx_path: Path, sample: pa.Table, key: str) -> None:
+        native = self._raw_predict(sample)
+        converted = self.score_onnx(onnx_path, sample)
         if converted.shape != native.shape or not native.size:
             raise ValueError("ONNX parity requires matching, nonempty output shapes")
         diff = float(np.max(np.abs(converted - native)))
@@ -135,10 +141,11 @@ class TabularAlgorithm(ABC):
         # hundreds of thousands loses ~1e-7 relative precision in float32, which is not a real drift.
         scale = max(1.0, float(np.max(np.abs(native)))) if native.size else 1.0
         tolerance = ONNX_TOLERANCE * scale
-        self.onnx_meta["parity_max_abs_diff"] = diff
-        self.onnx_meta["parity_tolerance"] = tolerance
+        self.onnx_meta[f"{key}_rows"] = sample.num_rows
+        self.onnx_meta[f"{key}_max_abs_diff"] = diff
+        self.onnx_meta[f"{key}_tolerance"] = tolerance
         if diff > tolerance:
-            raise ValueError(f"ONNX parity difference {diff:.3g} exceeds tolerance {tolerance:.3g}")
+            raise ValueError(f"ONNX parity difference {diff:.3g} exceeds tolerance {tolerance:.3g} ({key})")
 
     @property
     def is_classification(self) -> bool:
@@ -152,6 +159,7 @@ class TabularAlgorithm(ABC):
         self.task, self.features, self.classes = ctx.task, list(ctx.features), list(ctx.classes)
         self.seed, self.params = ctx.seed, dict(ctx.params)
         self._ctx, self._parity_sample = ctx, train.slice(0, PARITY_ROWS)
+        self._validation_sample = valid.slice(0, PARITY_ROWS) if valid is not None else None
         np.random.seed(self.seed % 2**32)
         self._fit(train, valid, ctx)
         if ctx.should_stop():
