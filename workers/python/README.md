@@ -34,6 +34,6 @@ LoRA checkpoints written by the worker include a training.sha256 marker. Resume 
 
 ## Tabular ONNX export
 
-The worker writes the candidate into a temporary directory beside the destination. It compares native and ONNX outputs on up to 1,000 training rows before publishing. The shapes must match and the maximum absolute difference must be finite and at most `1e-5 * max(1, max(abs(native)))`. This sample checks conversion fidelity, not model quality on unseen data.
+The worker writes the candidate into a temporary directory beside the destination. It compares native and ONNX outputs on up to 1,000 training rows and, when provided, up to 1,000 validation rows before publishing. Each sample has its own tolerance. The shapes must match and the maximum absolute difference must be finite and at most `1e-5 * max(1, max(abs(native)))`. This sample checks conversion fidelity, not model quality on unseen data.
 
 A successful export records `parity_ok`, the maximum difference and the tolerance in the descriptor. A failed conversion or check leaves any previously published file untouched. The current run logs a warning and continues with the native model. Use the current descriptor to discover artifacts rather than scanning the directory.
