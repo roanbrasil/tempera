@@ -402,3 +402,25 @@ def test_interrupted_checkpoint_preserves_previous_generation(tmp_path: Path, mo
     algo._resume_model.write_bytes(b"corrupt")
     with pytest.raises(ManifestError, match="checksum"):
         algo.resume_from(tmp_path)
+
+
+def test_onnx_validation_precedes_publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tempera_worker.tabular.sklearn_models import LinearRegressionAlgorithm
+
+    model = LinearRegressionAlgorithm()
+    model._parity_sample = pa.table({"x": [1.0]})
+    monkeypatch.setattr(model, "_to_onnx", lambda: b"validated")
+    monkeypatch.setattr(model, "_raw_predict", lambda data: np.array([1.0]))
+    monkeypatch.setattr(model, "score_onnx", lambda path, data: np.array([1.0]))
+    exported = model.export(tmp_path, "onnx")
+    assert model.onnx_meta["parity_ok"] is True
+    assert model.files["onnx"] == exported.name
+    monkeypatch.setattr(model, "_to_onnx", lambda: b"invalid")
+    for result in (np.array([2.0]), np.array([np.nan]), np.array([[1.0]])):
+        monkeypatch.setattr(model, "score_onnx", lambda path, data, value=result: value)
+        with pytest.raises(ValueError, match="ONNX parity"):
+            model.export(tmp_path, "onnx")
+        assert "onnx" not in model.files
+        assert model.onnx_meta["parity_ok"] is False
+        assert exported.read_bytes() == b"validated"
+        assert list(tmp_path.iterdir()) == [exported]

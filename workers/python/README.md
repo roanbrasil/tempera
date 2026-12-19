@@ -31,3 +31,9 @@ Manifests, the model-ready Parquet layout, predictions and exit codes are specif
 Extras: `tabular`, `vision`, `nlp`, `llm`, `quality`. The agent installs only what a job needs.
 
 LoRA checkpoints written by the worker include a training.sha256 marker. Resume compares training and validation bytes, seed, parameters, contract versions and the base model fingerprint before loading the model. The held-out test set stays outside this check. A changed or incomplete marker rejects resume. Unmarked legacy adapters remain loadable without this validation. The base fingerprint covers local JSON configuration or a cached remote revision when available, not model weight bytes. Treat this as drift detection and only use trusted checkpoints.
+
+## Tabular ONNX export
+
+The worker writes the candidate into a temporary directory beside the destination. It compares native and ONNX outputs on up to 1,000 training rows before publishing. The shapes must match and the maximum absolute difference must be finite and at most `1e-5 * max(1, max(abs(native)))`. This sample checks conversion fidelity, not model quality on unseen data.
+
+A successful export records `parity_ok`, the maximum difference and the tolerance in the descriptor. A failed conversion or check leaves any previously published file untouched. The current run logs a warning and continues with the native model. Use the current descriptor to discover artifacts rather than scanning the directory.

@@ -6,6 +6,7 @@ import json
 import os
 from abc import ABC, abstractmethod
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
 import numpy as np
@@ -116,27 +117,28 @@ class TabularAlgorithm(ABC):
         return np.asarray(values, dtype=np.float64).ravel()
 
     def _check_onnx_parity(self, onnx_path: Path) -> None:
-        """Compare ONNX and native outputs on (a sample of) the training rows; warn when they drift.
+        """Reject ONNX exports that diverge from native outputs on sampled training rows.
 
         ONNX runtimes evaluate tree splits in float32, so rows within float32 rounding of a threshold can
         land in a different leaf than in the native float64 model.
         """
         if self._parity_sample is None or self._parity_sample.num_rows == 0:
-            return
+            raise ValueError("ONNX parity requires a nonempty validation sample")
         native = self._raw_predict(self._parity_sample)
-        diff = float(np.max(np.abs(self.score_onnx(onnx_path, self._parity_sample) - native)))
+        converted = self.score_onnx(onnx_path, self._parity_sample)
+        if converted.shape != native.shape or not native.size:
+            raise ValueError("ONNX parity requires matching, nonempty output shapes")
+        diff = float(np.max(np.abs(converted - native)))
+        if not np.isfinite(diff):
+            raise ValueError("ONNX parity requires finite predictions")
         # Relative to the output scale: probabilities are in [0, 1], but a regression target in the
         # hundreds of thousands loses ~1e-7 relative precision in float32, which is not a real drift.
         scale = max(1.0, float(np.max(np.abs(native)))) if native.size else 1.0
         tolerance = ONNX_TOLERANCE * scale
         self.onnx_meta["parity_max_abs_diff"] = diff
         self.onnx_meta["parity_tolerance"] = tolerance
-        if diff > tolerance and self._ctx is not None:
-            self._ctx.events.log(
-                f"ONNX export of `{self.name}` differs from the native model by up to {diff:.3g} "
-                f"on training rows (tolerance {tolerance:.3g})",
-                level="warn",
-            )
+        if diff > tolerance:
+            raise ValueError(f"ONNX parity difference {diff:.3g} exceeds tolerance {tolerance:.3g}")
 
     @property
     def is_classification(self) -> bool:
@@ -173,12 +175,18 @@ class TabularAlgorithm(ABC):
         if fmt == "native":
             return self.save(path)
         if fmt == "onnx":
-            data = self._to_onnx()
+            self.files.pop("onnx", None)
+            self.onnx_meta = {}
             path.mkdir(parents=True, exist_ok=True)
             out = path / ONNX_FILE
-            out.write_bytes(data)
+            with TemporaryDirectory(dir=path) as staging:
+                candidate = Path(staging) / ONNX_FILE
+                candidate.write_bytes(self._to_onnx())
+                self.onnx_meta["parity_ok"] = False
+                self._check_onnx_parity(candidate)
+                candidate.replace(out)
+            self.onnx_meta["parity_ok"] = True
             self.files["onnx"] = ONNX_FILE
-            self._check_onnx_parity(out)
             return out
         raise ValueError(f"`{self.name}` cannot export `{fmt}`")
 
