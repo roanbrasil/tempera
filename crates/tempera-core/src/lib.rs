@@ -5,6 +5,7 @@ pub mod checkpoint;
 pub mod error;
 pub mod events;
 pub mod fingerprint;
+pub mod imbalance;
 pub mod metrics;
 pub mod schema;
 pub mod spec;
