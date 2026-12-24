@@ -25,6 +25,7 @@ pub enum PiiKind {
     Cpf,
     Cnpj,
     Ssn,
+    Sin,
     CreditCard,
     IpAddress,
 }
@@ -37,6 +38,7 @@ impl PiiKind {
             Self::Cpf => "CPF numbers (Brazil)",
             Self::Cnpj => "CNPJ numbers (Brazil)",
             Self::Ssn => "US Social Security numbers",
+            Self::Sin => "Canadian Social Insurance numbers",
             Self::CreditCard => "payment card numbers",
             Self::IpAddress => "IP addresses",
         }
@@ -92,6 +94,29 @@ pub fn is_cnpj(s: &str) -> bool {
         && check(&[6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) == d[13]
 }
 
+/// Canadian Social Insurance Number (SIN): 9 digits passing the Luhn check.
+pub fn is_sin(s: &str) -> bool {
+    let d = digits(s);
+    if d.len() != 9
+        || d.iter().all(|&x| x == d[0])
+        || s.chars().any(|c| !c.is_ascii_digit() && c != ' ' && c != '-')
+    {
+        return false;
+    }
+    let sum: u32 = d
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| {
+            if i % 2 == 1 {
+                if x * 2 > 9 { x * 2 - 9 } else { x * 2 }
+            } else {
+                x
+            }
+        })
+        .sum();
+    sum.is_multiple_of(10)
+}
+
 /// Payment card: 13–19 digits passing the Luhn check.
 pub fn is_card(s: &str) -> bool {
     let d = digits(s);
@@ -139,6 +164,8 @@ pub fn classify(v: &str) -> Option<PiiKind> {
         Some(PiiKind::Cnpj)
     } else if SSN.is_match(v) {
         Some(PiiKind::Ssn)
+    } else if is_sin(v) {
+        Some(PiiKind::Sin)
     } else if is_card(v) {
         Some(PiiKind::CreditCard)
     } else if is_ip(v) {
@@ -271,6 +298,9 @@ mod tests {
         assert_eq!(classify("ana.silva+x@example.com.br"), Some(PiiKind::Email));
         assert_eq!(classify("+55 (11) 98765-4321"), Some(PiiKind::Phone));
         assert_eq!(classify("123-45-6789"), Some(PiiKind::Ssn));
+        assert!(is_sin("046 454 286"));
+        assert!(!is_sin("046 454 287"));
+        assert_eq!(classify("046-454-286"), Some(PiiKind::Sin));
         assert_eq!(classify("192.168.0.42"), Some(PiiKind::IpAddress));
         assert_eq!(classify("999.1.1.1"), None);
         // plain numbers and ordinary text are not personal data
