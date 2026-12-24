@@ -2,6 +2,7 @@
 //! events, and shared errors. Every other crate depends on this one.
 
 pub mod checkpoint;
+pub mod contract;
 pub mod error;
 pub mod events;
 pub mod fingerprint;
