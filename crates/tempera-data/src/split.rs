@@ -129,6 +129,13 @@ pub fn make_split(ds: &Dataset, spec: &JobSpec, task: TaskType, plan: &FeaturePl
         return Err(DataError::Invalid("a target column is required to split".into()));
     }
     let strategy = resolve_strategy(spec, task);
+    if strategy == SplitStrategy::Temporal && spec.data.group_column.is_some() {
+        return Err(DataError::Invalid(
+            "temporal split cannot be combined with group_column without silently ignoring groups; \
+             choose split.strategy: group or remove one of the columns (#90)"
+                .into(),
+        ));
+    }
     let id = split_id(ds, spec, task, plan, strategy)?;
     let dir = ds.dir.join("splits").join(&id);
     if let Ok(text) = std::fs::read_to_string(dir.join("split.json"))
