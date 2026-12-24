@@ -9,6 +9,7 @@ pub mod hub;
 pub mod local;
 pub mod machines;
 pub mod ssh;
+pub mod supervise;
 pub mod system;
 
 pub use hub::Hub;
