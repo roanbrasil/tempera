@@ -36,7 +36,9 @@ mod tests {
 
     #[test]
     fn balanced_class_weights_match_sklearn_formula() {
-        let w = balanced_class_weights(&[90, 10]).unwrap();
+        let Some(w) = balanced_class_weights(&[90, 10]) else {
+            panic!("expected balanced class weights");
+        };
         assert!((w[0] - (100.0 / 180.0)).abs() < 1e-9);
         assert!((w[1] - 5.0).abs() < 1e-9);
         assert_eq!(balanced_class_weights(&[]), None);
