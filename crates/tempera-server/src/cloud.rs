@@ -403,6 +403,8 @@ impl CloudInstance {
             let mut meter = BudgetMeter::new(budget_usd, offer.usd_per_hour);
             let tick = Duration::from_secs(15);
             let mut since_heartbeat = Duration::ZERO;
+            let mut exceeded_since: Option<Instant> = None;
+            let grace = Duration::from_secs(30);
             loop {
                 tokio::time::sleep(tick).await;
                 since_heartbeat += tick;
@@ -419,12 +421,35 @@ impl CloudInstance {
                         "budget_alert"
                     }
                     BudgetStatus::Exceeded { spent_usd, limit_usd } => {
-                        ui::detail(&format!(
-                            "budget exhausted: {} of {}; stopping the job",
-                            fmt_usd(spent_usd),
-                            fmt_usd(limit_usd)
-                        ));
-                        events::request_cancel(&job_id);
+                        let first = exceeded_since.is_none();
+                        let start = *exceeded_since.get_or_insert_with(Instant::now);
+                        if first {
+                            ui::detail(&format!(
+                                "budget exhausted: {} of {}; cancelling job (hard terminate in {}s)",
+                                fmt_usd(spent_usd),
+                                fmt_usd(limit_usd),
+                                grace.as_secs()
+                            ));
+                            events::request_cancel(&job_id);
+                        } else if start.elapsed() >= grace {
+                            ui::detail(&format!(
+                                "budget hard cap reached after {}s grace; terminating instance {id}",
+                                grace.as_secs()
+                            ));
+                            let (p, i) = (provider.clone(), id.clone());
+                            match tokio::task::spawn_blocking(move || p.terminate(&i)).await {
+                                Ok(Ok(())) => {
+                                    let _ = leases.close(provider.name(), &name);
+                                }
+                                Ok(Err(e)) => ui::detail(&format!(
+                                    "failed to hard-terminate instance {id}: {e}; lease kept for reaper"
+                                )),
+                                Err(e) => ui::detail(&format!(
+                                    "failed to join hard-terminate task for {id}: {e}; lease kept for reaper"
+                                )),
+                            }
+                            break;
+                        }
                         "budget_exceeded"
                     }
                 };
@@ -440,7 +465,7 @@ impl CloudInstance {
                         savings: None,
                     },
                 );
-                if since_heartbeat.as_secs() >= HEARTBEAT_S {
+                if since_heartbeat.as_secs() >= HEARTBEAT_S && exceeded_since.is_none() {
                     since_heartbeat = Duration::ZERO;
                     let _ = leases.heartbeat(provider.name(), &name, now_s());
                     let (p, i) = (provider.clone(), id.clone());

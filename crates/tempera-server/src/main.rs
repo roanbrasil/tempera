@@ -108,7 +108,7 @@ enum Command {
     Mcp,
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_env_filter(
@@ -120,7 +120,7 @@ fn main() {
         Ok(rt) => rt,
         Err(e) => {
             eprintln!("error: {e}");
-            std::process::exit(1);
+            return std::process::ExitCode::FAILURE;
         }
     };
     let code = match rt.block_on(dispatch(cli.command)) {
@@ -130,7 +130,8 @@ fn main() {
             1
         }
     };
-    std::process::exit(code);
+    drop(rt);
+    std::process::ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
 async fn dispatch(cmd: Command) -> anyhow::Result<i32> {
