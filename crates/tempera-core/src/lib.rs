@@ -3,10 +3,12 @@
 
 pub mod error;
 pub mod events;
+pub mod fingerprint;
 pub mod metrics;
 pub mod schema;
 pub mod spec;
 
 pub use error::{SpecError, ValidationIssue};
 pub use events::{Event, EventReader, Line};
+pub use fingerprint::{DriftReason, ExperimentContract};
 pub use spec::JobSpec;
