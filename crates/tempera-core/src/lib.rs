@@ -9,6 +9,7 @@ pub mod imbalance;
 pub mod metrics;
 pub mod schema;
 pub mod spec;
+pub mod test_budget;
 
 pub use checkpoint::{CheckpointManifest, ResumeError, SyncState};
 pub use error::{SpecError, ValidationIssue};
