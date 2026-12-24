@@ -104,13 +104,17 @@ pub(crate) async fn shutdown() {
     };
     #[cfg(unix)]
     let terminate = async {
-        let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("failed to install SIGTERM handler");
-        let mut sighup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())
-            .expect("failed to install SIGHUP handler");
-        tokio::select! {
-            _ = sigterm.recv() => {},
-            _ = sighup.recv() => {},
+        match (
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()),
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup()),
+        ) {
+            (Ok(mut sigterm), Ok(mut sighup)) => {
+                tokio::select! {
+                    _ = sigterm.recv() => {},
+                    _ = sighup.recv() => {},
+                }
+            }
+            _ => std::future::pending::<()>().await,
         }
     };
     #[cfg(not(unix))]

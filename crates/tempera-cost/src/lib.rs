@@ -54,7 +54,9 @@ mod tests {
                 actual_usd: 1.00,
             },
         ];
-        let mape = mean_abs_pct_error(&good).unwrap();
+        let Some(mape) = mean_abs_pct_error(&good) else {
+            panic!("expected mape");
+        };
         assert!((mape - 10.0).abs() < 1e-9);
         assert!(within_error_target(&good, 20.0));
 
