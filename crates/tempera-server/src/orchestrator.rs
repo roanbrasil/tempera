@@ -153,12 +153,11 @@ pub async fn run_spec(
             events::register(&id);
             let cancel_id = id.clone();
             tokio::spawn(async move {
+                crate::http::shutdown().await;
+                eprintln!("\ncancelling… (cleaning up; send SIGINT again to force)");
+                events::request_cancel(&cancel_id);
                 if tokio::signal::ctrl_c().await.is_ok() {
-                    eprintln!("\ncancelling… (cleaning up; press Ctrl-C again to force)");
-                    events::request_cancel(&cancel_id);
-                    if tokio::signal::ctrl_c().await.is_ok() {
-                        std::process::exit(130);
-                    }
+                    std::process::exit(130);
                 }
             });
             id
