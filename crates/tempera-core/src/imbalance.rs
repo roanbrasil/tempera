@@ -14,7 +14,7 @@ pub fn scale_pos_weight(negatives: u64, positives: u64) -> Option<f64> {
 ///
 /// Returns `None` if `counts` is empty or any class has count `0`.
 pub fn balanced_class_weights(counts: &[u64]) -> Option<Vec<f64>> {
-    if counts.is_empty() || counts.iter().any(|&c| c == 0) {
+    if counts.is_empty() || counts.contains(&0) {
         return None;
     }
     let total: f64 = counts.iter().map(|&c| c as f64).sum();
