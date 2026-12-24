@@ -451,4 +451,98 @@ mod tests {
         assert!(l.load().unwrap().is_empty());
         l.close("mock", "tempera-x").unwrap();
     }
+
+    #[test]
+    fn idle_watch_triggers_after_timeout() {
+        let mut w = IdleWatch::new(300);
+        assert!(!w.is_expired(100, 100));
+        assert!(!w.is_expired(100, 399));
+        assert!(w.is_expired(100, 400));
+        w.record_activity(350);
+        assert!(!w.is_expired(100, 649));
+        assert!(w.is_expired(100, 650));
+    }
+
+    #[test]
+    fn reconcile_billing_reports_delta_and_discrepancies() {
+        let entries = [
+            BillingEntry {
+                instance_id: "i-1".into(),
+                metered_usd: 1.00,
+                billed_usd: 1.05,
+            },
+            BillingEntry {
+                instance_id: "i-2".into(),
+                metered_usd: 2.00,
+                billed_usd: 2.50,
+            },
+        ];
+        let report = reconcile_billing(&entries, 0.10);
+        assert!((report.total_metered_usd - 3.00).abs() < 1e-9);
+        assert!((report.total_billed_usd - 3.55).abs() < 1e-9);
+        assert!((report.delta_usd - 0.55).abs() < 1e-9);
+        assert_eq!(report.flagged_instances, vec!["i-2".to_owned()]);
+    }
+}
+
+/// Tracks idle time on a rented instance so it can be shut down automatically (#57).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdleWatch {
+    pub timeout_s: u64,
+    last_active_s: Option<u64>,
+}
+
+impl IdleWatch {
+    pub fn new(timeout_s: u64) -> Self {
+        Self {
+            timeout_s,
+            last_active_s: None,
+        }
+    }
+
+    pub fn record_activity(&mut self, now_s: u64) {
+        self.last_active_s = Some(now_s);
+    }
+
+    pub fn is_expired(&self, launched_at_s: u64, now_s: u64) -> bool {
+        let since = self.last_active_s.unwrap_or(launched_at_s);
+        now_s.saturating_sub(since) >= self.timeout_s
+    }
+}
+
+/// Metered vs provider-billed spend for one rented instance (#57).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BillingEntry {
+    pub instance_id: String,
+    pub metered_usd: f64,
+    pub billed_usd: f64,
+}
+
+/// Summary of reconciling local cost metering against provider billing (#57).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReconciliationReport {
+    pub total_metered_usd: f64,
+    pub total_billed_usd: f64,
+    pub delta_usd: f64,
+    /// Instances whose absolute discrepancy exceeds the configured tolerance.
+    pub flagged_instances: Vec<String>,
+}
+
+pub fn reconcile_billing(entries: &[BillingEntry], tolerance_usd: f64) -> ReconciliationReport {
+    let mut total_metered_usd = 0.0;
+    let mut total_billed_usd = 0.0;
+    let mut flagged_instances = Vec::new();
+    for e in entries {
+        total_metered_usd += e.metered_usd;
+        total_billed_usd += e.billed_usd;
+        if (e.billed_usd - e.metered_usd).abs() > tolerance_usd {
+            flagged_instances.push(e.instance_id.clone());
+        }
+    }
+    ReconciliationReport {
+        total_metered_usd,
+        total_billed_usd,
+        delta_usd: total_billed_usd - total_metered_usd,
+        flagged_instances,
+    }
 }
