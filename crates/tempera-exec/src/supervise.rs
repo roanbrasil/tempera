@@ -73,13 +73,28 @@ mod tests {
             Duration::from_secs(10),
         );
         let t0 = sup.started_at;
-        assert_eq!(sup.check(t0 + Duration::from_secs(10)), SupervisionAction::Continue);
+        assert_eq!(
+            sup.check(t0 + Duration::from_secs(10)),
+            SupervisionAction::Continue
+        );
         sup.record_heartbeat(t0 + Duration::from_secs(20));
-        assert_eq!(sup.check(t0 + Duration::from_secs(40)), SupervisionAction::Continue);
+        assert_eq!(
+            sup.check(t0 + Duration::from_secs(40)),
+            SupervisionAction::Continue
+        );
         sup.record_heartbeat(t0 + Duration::from_secs(45));
-        assert_eq!(sup.check(t0 + Duration::from_secs(60)), SupervisionAction::SendTerm);
-        assert_eq!(sup.check(t0 + Duration::from_secs(65)), SupervisionAction::Continue);
-        assert_eq!(sup.check(t0 + Duration::from_secs(70)), SupervisionAction::SendKill);
+        assert_eq!(
+            sup.check(t0 + Duration::from_secs(60)),
+            SupervisionAction::SendTerm
+        );
+        assert_eq!(
+            sup.check(t0 + Duration::from_secs(65)),
+            SupervisionAction::Continue
+        );
+        assert_eq!(
+            sup.check(t0 + Duration::from_secs(70)),
+            SupervisionAction::SendKill
+        );
     }
 
     #[test]
@@ -90,8 +105,17 @@ mod tests {
             Duration::from_secs(5),
         );
         let t0 = sup.started_at;
-        assert_eq!(sup.check(t0 + Duration::from_secs(19)), SupervisionAction::Continue);
-        assert_eq!(sup.check(t0 + Duration::from_secs(20)), SupervisionAction::SendTerm);
-        assert_eq!(sup.check(t0 + Duration::from_secs(25)), SupervisionAction::SendKill);
+        assert_eq!(
+            sup.check(t0 + Duration::from_secs(19)),
+            SupervisionAction::Continue
+        );
+        assert_eq!(
+            sup.check(t0 + Duration::from_secs(20)),
+            SupervisionAction::SendTerm
+        );
+        assert_eq!(
+            sup.check(t0 + Duration::from_secs(25)),
+            SupervisionAction::SendKill
+        );
     }
 }

@@ -12,8 +12,7 @@ impl EstimateSample {
     /// Absolute percentage error relative to `actual_usd`, or `None` if
     /// `actual_usd` is non-positive or non-finite.
     pub fn abs_pct_error(&self) -> Option<f64> {
-        if !self.actual_usd.is_finite() || self.actual_usd <= 0.0 || !self.estimated_usd.is_finite()
-        {
+        if !self.actual_usd.is_finite() || self.actual_usd <= 0.0 || !self.estimated_usd.is_finite() {
             return None;
         }
         Some(((self.estimated_usd - self.actual_usd).abs() / self.actual_usd) * 100.0)

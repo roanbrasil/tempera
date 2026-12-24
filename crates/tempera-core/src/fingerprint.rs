@@ -85,11 +85,7 @@ impl ExperimentContract {
         if !self.held_out_test_isolated || !cached.held_out_test_isolated {
             reasons.push(DriftReason::TestNotIsolated);
         }
-        if reasons.is_empty() {
-            Ok(())
-        } else {
-            Err(reasons)
-        }
+        if reasons.is_empty() { Ok(()) } else { Err(reasons) }
     }
 }
 

@@ -24,8 +24,7 @@ const SENSITIVE_SUFFIXES: &[&str] = &["_API_KEY", "_SECRET_KEY", "_ACCESS_TOKEN"
 /// API secret that should not be passed to training workers.
 pub fn is_sensitive_env(name: &str) -> bool {
     let upper = name.to_ascii_uppercase();
-    SENSITIVE_EXACT.iter().any(|&k| upper == k)
-        || SENSITIVE_SUFFIXES.iter().any(|s| upper.ends_with(s))
+    SENSITIVE_EXACT.iter().any(|&k| upper == k) || SENSITIVE_SUFFIXES.iter().any(|s| upper.ends_with(s))
 }
 
 /// Removes sensitive environment variables from a `tokio::process::Command`.

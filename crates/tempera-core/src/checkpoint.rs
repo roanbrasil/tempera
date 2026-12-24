@@ -69,11 +69,7 @@ impl CheckpointManifest {
         {
             errors.push(ResumeError::NonMonotonicStep);
         }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors)
-        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
     pub fn is_synced(&self) -> bool {
