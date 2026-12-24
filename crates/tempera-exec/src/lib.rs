@@ -4,10 +4,12 @@
 //! system OpenSSH client (ADR-0007). Cloud providers (M6) follow the same idea.
 //! See docs/wiki/Execution-and-Machines.md.
 
+pub mod env;
 pub mod hub;
 pub mod local;
 pub mod machines;
 pub mod ssh;
+pub mod supervise;
 pub mod system;
 
 pub use hub::Hub;
